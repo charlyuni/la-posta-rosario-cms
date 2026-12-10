@@ -10,9 +10,8 @@ export default async function FuentesPage() {
       <p className="font-mono text-xs uppercase tracking-widest text-accent2">Automatización</p>
       <h1 className="mt-0.5 font-serif text-2xl font-bold text-ink">Fuentes de noticias</h1>
       <p className="mb-6 mt-1 max-w-prose text-sm text-muted">
-        El pipeline de ingesta automática (ver <code className="font-mono text-ink">supabase/functions/ingest-news</code>) lee
-        estas fuentes cada 15–30 min. Antes de activar una, revisá su <code className="font-mono text-ink">robots.txt</code>{" "}
-        y términos de uso.
+        La escucha automática (ver <a href="/admin/editorial">Línea editorial</a>) lee estas fuentes cada 20 minutos. Podés cargar
+        la portada del medio (el sistema busca solo su feed) o directamente la URL de un feed RSS.
       </p>
 
       {error && (
@@ -29,13 +28,14 @@ export default async function FuentesPage() {
         <label className="flex flex-col gap-1.5 text-sm">
           <span className="font-medium text-ink">Tipo</span>
           <select name="tipo" className="field">
+            <option value="portada">Portada del medio</option>
             <option value="rss">RSS</option>
             <option value="oficial">Fuente oficial</option>
             <option value="api">API</option>
           </select>
         </label>
         <label className="flex flex-col gap-1.5 text-sm">
-          <span className="font-medium text-ink">URL del feed</span>
+          <span className="font-medium text-ink">URL (portada o feed)</span>
           <input name="url" type="url" required className="field w-72" />
         </label>
         <label className="flex flex-col gap-1.5 text-sm">

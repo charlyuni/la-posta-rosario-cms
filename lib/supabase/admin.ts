@@ -16,3 +16,8 @@ export function createAdminClient(): SupabaseClient {
   cached = createSupabaseClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   return cached;
 }
+
+/** Solo para tests: reemplaza el cliente por uno falso. */
+export function __usarClienteDePrueba(cliente: unknown): void {
+  cached = cliente as SupabaseClient;
+}

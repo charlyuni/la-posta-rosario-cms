@@ -1,0 +1,239 @@
+import { createAdminClient } from "@/lib/supabase/admin";
+import { errorMessage } from "@/lib/meta/graph";
+import { descargar, extraerTextoNota, leerFuente, type Novedad } from "./fuentes";
+import { agruparPorHecho, jaccard, palabrasClave, proporcionCopiada, slugify } from "./texto";
+import { redactarNota, type FuenteNota, type NotaRedactada } from "./redactar";
+
+export const UMBRAL_COPIA = 0.12;
+const HORAS_VIGENCIA = 24;
+const MAX_POR_FUENTE = 15;
+
+interface ItemNuevo extends Novedad {
+  id: string;
+  source_id: string;
+  medio: string;
+}
+
+export interface ResultadoFuente {
+  medio: string;
+  metodo?: string;
+  leidas: number;
+  nuevas: number;
+  ejemplos?: string[];
+  error?: string;
+}
+
+export interface ResultadoNota {
+  titulo: string;
+  estado: "publicado" | "revision" | "descartado" | "error";
+  motivo?: string;
+  medios: string[];
+  slug?: string;
+}
+
+export interface ResultadoIngesta {
+  pausada?: boolean;
+  prueba?: boolean;
+  fuentes: ResultadoFuente[];
+  notas: ResultadoNota[];
+  inicio: string;
+  fin?: string;
+}
+
+function esReciente(fecha: string | null): boolean {
+  if (!fecha) return true;
+  return Date.now() - new Date(fecha).getTime() < HORAS_VIGENCIA * 3600_000;
+}
+
+function textoPlano(html: string): string {
+  return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function escapar(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function listaMedios(medios: string[]): string {
+  return medios.length <= 1 ? (medios[0] ?? "") : `${medios.slice(0, -1).join(", ")} y ${medios[medios.length - 1]}`;
+}
+
+/** Lee los medios, agrupa por hecho, redacta con IA y publica (o deja en revisión). */
+export async function ejecutarIngesta(opts: { forzar?: boolean; prueba?: boolean } = {}): Promise<ResultadoIngesta> {
+  const db = createAdminClient();
+  const res: ResultadoIngesta = { fuentes: [], notas: [], inicio: new Date().toISOString(), prueba: opts.prueba };
+
+  const { data: cfg, error: eCfg } = await db.from("editorial_config").select("*").eq("id", 1).single();
+  if (eCfg || !cfg) throw new Error(`No se pudo leer la línea editorial: ${eCfg?.message ?? "falta la fila"}`);
+  if (!cfg.ingesta_activa && !opts.forzar && !opts.prueba) return { ...res, pausada: true };
+
+  const { data: fuentes } = await db.from("sources").select("id, nombre, url, tipo").eq("activo", true).in("tipo", ["rss", "portada"]);
+
+  // 1) Leer cada medio y quedarse con lo nuevo
+  const nuevos: ItemNuevo[] = [];
+  await Promise.all(
+    (fuentes ?? []).map(async (f) => {
+      const r: ResultadoFuente = { medio: f.nombre, leidas: 0, nuevas: 0 };
+      res.fuentes.push(r);
+      try {
+        const { novedades, metodo } = await leerFuente(f.url);
+        r.metodo = metodo;
+        const recientes = novedades.filter((n) => esReciente(n.fecha)).slice(0, MAX_POR_FUENTE);
+        r.leidas = recientes.length;
+        r.ejemplos = recientes.slice(0, 3).map((n) => n.titulo);
+        if (!recientes.length) return;
+
+        const { data: vistos } = await db.from("ingest_items").select("url").in("url", recientes.map((n) => n.url));
+        const yaVistos = new Set((vistos ?? []).map((v) => v.url));
+        const frescos = recientes.filter((n) => !yaVistos.has(n.url));
+        r.nuevas = frescos.length;
+        if (opts.prueba || !frescos.length) return;
+
+        const { data: insertados, error } = await db
+          .from("ingest_items")
+          .upsert(
+            frescos.map((n) => ({ source_id: f.id, url: n.url, titulo: n.titulo, resumen: n.resumen || null, publicado_origen: n.fecha })),
+            { onConflict: "url", ignoreDuplicates: true },
+          )
+          .select("id, url");
+        if (error) throw new Error(error.message);
+        const idPorUrl = new Map((insertados ?? []).map((i) => [i.url, i.id]));
+        for (const n of frescos) {
+          const id = idPorUrl.get(n.url);
+          if (id) nuevos.push({ ...n, id, source_id: f.id, medio: f.nombre });
+        }
+      } catch (err) {
+        r.error = errorMessage(err);
+      }
+    }),
+  );
+
+  if (opts.prueba) return { ...res, fin: new Date().toISOString() };
+
+  // 2) Agrupar por hecho y descartar lo que ya publicamos en las últimas 48 h
+  const desde = new Date(Date.now() - 48 * 3600_000).toISOString();
+  const { data: recientes } = await db.from("articles").select("titulo").gte("creado_en", desde);
+  const titulosPublicados = (recientes ?? []).map((a) => palabrasClave(a.titulo));
+
+  const repetidos: string[] = [];
+  const grupos = agruparPorHecho(nuevos)
+    .filter((g) => {
+      const repetido = titulosPublicados.some((t) => g.some((i) => jaccard(t, palabrasClave(i.titulo)) >= 0.34));
+      if (repetido) repetidos.push(...g.map((i) => i.id));
+      return !repetido;
+    })
+    // Primero los hechos que cubren más medios
+    .sort((a, b) => new Set(b.map((i) => i.medio)).size - new Set(a.map((i) => i.medio)).size);
+
+  if (repetidos.length) {
+    await db.from("ingest_items").update({ estado: "descartado", motivo: "ya cubierto por una nota reciente" }).in("id", repetidos);
+  }
+
+  const elegidos = grupos.slice(0, cfg.max_notas_por_corrida);
+  // Lo que no entra en esta corrida queda como "nuevo" y se reconsidera solo si vuelve a aparecer;
+  // lo marcamos descartado para no acumular.
+  const sobrantes = grupos.slice(cfg.max_notas_por_corrida).flat();
+  if (sobrantes.length) {
+    await db.from("ingest_items").update({ estado: "descartado", motivo: "fuera del cupo de la corrida" }).in("id", sobrantes.map((i) => i.id));
+  }
+
+  const { data: categorias } = await db.from("categories").select("id, slug");
+  const catPorSlug = new Map((categorias ?? []).map((c) => [c.slug, c.id]));
+
+  // 3) Redactar y publicar cada hecho (en paralelo)
+  res.notas = await Promise.all(elegidos.map((grupo) => procesarGrupo(grupo, cfg, catPorSlug)));
+
+  res.fin = new Date().toISOString();
+  await db.from("editorial_config").update({ ultima_corrida: res.fin, ultimo_resultado: res }).eq("id", 1);
+  return res;
+}
+
+async function procesarGrupo(
+  grupo: ItemNuevo[],
+  cfg: { documento: string; revision_obligatoria: string; modelo: string | null; publicar_automatico: boolean },
+  catPorSlug: Map<string, string>,
+): Promise<ResultadoNota> {
+  const db = createAdminClient();
+  const ids = grupo.map((i) => i.id);
+  const medios = [...new Set(grupo.map((i) => i.medio))];
+  try {
+    // Texto completo de cada nota fuente (máximo 3 por hecho)
+    const fuentes: FuenteNota[] = await Promise.all(
+      grupo.slice(0, 3).map(async (it) => {
+        try {
+          const pag = await descargar(it.url);
+          const { texto } = extraerTextoNota(pag.texto);
+          return { medio: it.medio, url: it.url, titulo: it.titulo, texto: texto || it.resumen };
+        } catch {
+          return { medio: it.medio, url: it.url, titulo: it.titulo, texto: it.resumen };
+        }
+      }),
+    );
+    const original = fuentes.map((f) => `${f.titulo} ${f.texto}`).join(" ");
+
+    let nota: NotaRedactada = await redactarNota({ fuentes, documento: cfg.documento, revisionObligatoria: cfg.revision_obligatoria, modelo: cfg.modelo });
+    let copia = proporcionCopiada(textoPlano(nota.cuerpo_html), original);
+    if (!nota.descartar && copia > UMBRAL_COPIA) {
+      nota = await redactarNota({
+        fuentes,
+        documento: cfg.documento,
+        revisionObligatoria: cfg.revision_obligatoria,
+        modelo: cfg.modelo,
+        advertencia: "Tu versión anterior repetía frases textuales del original. Reescribí con palabras completamente propias.",
+      });
+      copia = proporcionCopiada(textoPlano(nota.cuerpo_html), original);
+    }
+
+    if (nota.descartar) {
+      await db.from("ingest_items").update({ estado: "descartado", motivo: nota.motivo_descarte || "no es noticia local" }).in("id", ids);
+      return { titulo: grupo[0].titulo, estado: "descartado", motivo: nota.motivo_descarte, medios };
+    }
+
+    // Regla de publicación automática
+    const motivos: string[] = [];
+    if (!cfg.publicar_automatico) motivos.push("publicación automática apagada");
+    if (nota.sensible) motivos.push(`tema sensible: ${nota.motivo_sensible || "sí"}`);
+    if (!nota.confirmado) motivos.push("hecho sin confirmar");
+    if (copia > UMBRAL_COPIA) motivos.push(`se parece demasiado al original (${Math.round(copia * 100)}%)`);
+    const estado = motivos.length ? "revision" : "publicado";
+
+    const creditos = grupo
+      .filter((it, i, arr) => arr.findIndex((x) => x.medio === it.medio) === i)
+      .map((it) => `<a href="${escapar(it.url)}" rel="nofollow noopener" target="_blank">${escapar(it.medio)}</a>`);
+    const cuerpo = `${nota.cuerpo_html}\n<p><em>Con información de ${listaMedios(creditos)}.</em></p>`;
+
+    // Slug único
+    let slug = slugify(nota.titulo);
+    const { data: existe } = await db.from("articles").select("id").eq("slug", slug).maybeSingle();
+    if (existe) slug = `${slug}-${Date.now().toString(36)}`;
+
+    const ahora = new Date().toISOString();
+    const { data: art, error } = await db
+      .from("articles")
+      .insert({
+        titulo: nota.titulo,
+        slug,
+        bajada: nota.bajada,
+        cuerpo_html: cuerpo,
+        categoria_id: catPorSlug.get(nota.categoria_slug) ?? null,
+        barrio: nota.barrio || null,
+        autor: "Redacción",
+        estado,
+        publicado_en: estado === "publicado" ? ahora : null,
+        fuente_original_url: grupo[0].url,
+        fuente_nombre: listaMedios(medios),
+        generado_por_ia: true,
+        meta_title: nota.titulo.slice(0, 95),
+        meta_description: nota.meta_description.slice(0, 160),
+      })
+      .select("id")
+      .single();
+    if (error) throw new Error(error.message);
+
+    await db.from("ingest_items").update({ estado, motivo: motivos.join("; ") || null, article_id: art.id }).in("id", ids);
+    return { titulo: nota.titulo, estado, motivo: motivos.join("; ") || undefined, medios, slug };
+  } catch (err) {
+    const motivo = errorMessage(err);
+    await db.from("ingest_items").update({ estado: "error", motivo }).in("id", ids);
+    return { titulo: grupo[0].titulo, estado: "error", motivo, medios };
+  }
+}

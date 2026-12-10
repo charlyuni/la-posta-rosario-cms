@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { signOut } from "./actions";
-import { IconGrid, IconFile, IconRss, IconGear, IconLogout, IconExternal, IconChat, IconMegaphone, IconLink } from "@/components/icons";
+import { IconGrid, IconFile, IconRss, IconGear, IconLogout, IconExternal, IconChat, IconMegaphone, IconLink, IconPen } from "@/components/icons";
 import SiteName from "@/components/site-name";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +11,7 @@ const NAV = [
   { href: "/admin/articulos", label: "Notas", icon: IconFile },
   { href: "/admin/whatsapp", label: "WhatsApp", icon: IconChat },
   { href: "/admin/pauta", label: "Pauta", icon: IconMegaphone },
+  { href: "/admin/editorial", label: "Línea editorial", icon: IconPen },
   { href: "/admin/fuentes", label: "Fuentes", icon: IconRss },
   { href: "/admin/meta", label: "Conexión Meta", icon: IconLink },
   { href: "/admin/config", label: "Configuración", icon: IconGear },

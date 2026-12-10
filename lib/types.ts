@@ -1,5 +1,5 @@
 export type EstadoArticulo = "borrador" | "revision" | "publicado";
-export type TipoFuente = "rss" | "oficial" | "api";
+export type TipoFuente = "rss" | "oficial" | "api" | "portada";
 export type PlataformaSocial = "twitter" | "instagram" | "facebook";
 
 export interface SiteConfig {
