@@ -202,3 +202,10 @@ a tu número y “Promocionar” (queda en pausa hasta que la actives).
   `authorization_category = POLITICAL`; requieren la autorización de anuncios
   políticos de quien administra la cuenta.
 - Las campañas se crean en pausa salvo que se marque “Activar”.
+
+## Instalación desde cero en un proyecto Supabase nuevo
+
+1. En Supabase > SQL Editor, correr en orden `supabase/migrations/0001_init.sql` y `0002_meta_whatsapp_pauta.sql` (o ambos pegados en una sola consulta).
+2. Crear el usuario en Authentication > Users y darle rol admin:
+   `insert into public.editors (id, nombre, rol) select id, 'Nombre', 'admin' from auth.users where email = 'tu@mail';`
+3. En Vercel cargar `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (publishable) y `SUPABASE_SECRET_KEY` (tipo Secret) y volver a desplegar.
