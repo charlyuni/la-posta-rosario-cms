@@ -3,6 +3,7 @@ import { errorMessage } from "@/lib/meta/graph";
 import { descargar, extraerTextoNota, leerFuente, type Novedad } from "./fuentes";
 import { agruparPorHecho, jaccard, palabrasClave, proporcionCopiada, slugify } from "./texto";
 import { redactarNota, type FuenteNota, type NotaRedactada } from "./redactar";
+import { crearPortada, type DatosTarjeta } from "./imagen";
 
 export const UMBRAL_COPIA = 0.12;
 const HORAS_VIGENCIA = 24;
@@ -136,11 +137,18 @@ export async function ejecutarIngesta(opts: { forzar?: boolean; prueba?: boolean
     await db.from("ingest_items").update({ estado: "descartado", motivo: "fuera del cupo de la corrida" }).in("id", sobrantes.map((i) => i.id));
   }
 
-  const { data: categorias } = await db.from("categories").select("id, slug");
-  const catPorSlug = new Map((categorias ?? []).map((c) => [c.slug, c.id]));
+  const { data: categorias } = await db.from("categories").select("id, slug, nombre, color");
+  const catPorSlug = new Map((categorias ?? []).map((c) => [c.slug, c]));
+  const { data: sitio } = await db.from("site_config").select("nombre_portal, color_tinta, color_papel, color_acento").eq("id", 1).maybeSingle();
+  const marca: Partial<DatosTarjeta> = {
+    nombrePortal: sitio?.nombre_portal ?? undefined,
+    colorFondo: sitio?.color_tinta ?? undefined,
+    colorTexto: sitio?.color_papel ?? undefined,
+    colorAcento: sitio?.color_acento ?? undefined,
+  };
 
   // 3) Redactar y publicar cada hecho (en paralelo)
-  res.notas = await Promise.all(elegidos.map((grupo) => procesarGrupo(grupo, cfg, catPorSlug)));
+  res.notas = await Promise.all(elegidos.map((grupo) => procesarGrupo(grupo, cfg, catPorSlug, marca)));
 
   res.fin = new Date().toISOString();
   await db.from("editorial_config").update({ ultima_corrida: res.fin, ultimo_resultado: res }).eq("id", 1);
@@ -150,7 +158,8 @@ export async function ejecutarIngesta(opts: { forzar?: boolean; prueba?: boolean
 async function procesarGrupo(
   grupo: ItemNuevo[],
   cfg: { documento: string; revision_obligatoria: string; modelo: string | null; publicar_automatico: boolean },
-  catPorSlug: Map<string, string>,
+  catPorSlug: Map<string, { id: string; nombre: string; color: string | null }>,
+  marca: Partial<DatosTarjeta>,
 ): Promise<ResultadoNota> {
   const db = createAdminClient();
   const ids = grupo.map((i) => i.id);
@@ -206,6 +215,15 @@ async function procesarGrupo(
     const { data: existe } = await db.from("articles").select("id").eq("slug", slug).maybeSingle();
     if (existe) slug = `${slug}-${Date.now().toString(36)}`;
 
+    // Tarjeta de portada con la marca (si falla, la nota sale igual sin imagen)
+    const categoria = catPorSlug.get(nota.categoria_slug);
+    let imagen: string | null = null;
+    try {
+      imagen = await crearPortada(slug, { ...marca, titulo: nota.titulo, seccion: categoria?.nombre ?? "Rosario", colorSeccion: categoria?.color });
+    } catch (err) {
+      console.error("portada", errorMessage(err));
+    }
+
     const ahora = new Date().toISOString();
     const { data: art, error } = await db
       .from("articles")
@@ -214,7 +232,9 @@ async function procesarGrupo(
         slug,
         bajada: nota.bajada,
         cuerpo_html: cuerpo,
-        categoria_id: catPorSlug.get(nota.categoria_slug) ?? null,
+        categoria_id: categoria?.id ?? null,
+        imagen_portada: imagen,
+        alt_imagen: imagen ? `Placa con el titular: ${nota.titulo}` : null,
         barrio: nota.barrio || null,
         autor: "Redacción",
         estado,

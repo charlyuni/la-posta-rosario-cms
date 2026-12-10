@@ -3,6 +3,17 @@ type Fila = Record<string, unknown>;
 
 export class FakeDb {
   tablas: Record<string, Fila[]> = {};
+  archivos: Record<string, Buffer> = {};
+  storage = {
+    from: (bucket: string) => ({
+      upload: async (ruta: string, datos: Buffer) => {
+        this.archivos[`${bucket}/${ruta}`] = datos;
+        return { error: null };
+      },
+      getPublicUrl: (ruta: string) => ({ data: { publicUrl: `https://fake.supabase.co/storage/v1/object/public/${bucket}/${ruta}` } }),
+    }),
+    createBucket: async () => ({ error: null }),
+  };
   from(t: string) {
     this.tablas[t] ??= [];
     return new Query(this, t);

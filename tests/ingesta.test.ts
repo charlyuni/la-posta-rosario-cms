@@ -176,8 +176,8 @@ async function main() {
     { id: "s4", nombre: "Apagado", url: `http://127.0.0.1:${PUERTO}/no`, tipo: "portada", activo: false },
   ];
   db.tablas.categories = [
-    { id: "c-ciudad", slug: "ciudad" },
-    { id: "c-pol", slug: "policiales" },
+    { id: "c-ciudad", slug: "ciudad", nombre: "Ciudad", color: "#1F6F68" },
+    { id: "c-pol", slug: "policiales", nombre: "Policiales", color: "#B8371F" },
   ];
   db.tablas.articles = [];
   db.tablas.ingest_items = [];
@@ -206,6 +206,10 @@ async function main() {
   assert.equal(luz.fuente_nombre, "Medio Uno y Medio Dos");
   assert.equal(luz.categoria_id, "c-ciudad");
   assert.equal(luz.generado_por_ia, true);
+  assert.match(String(luz.imagen_portada), /^https:\/\/fake\.supabase\.co\/storage\/v1\/object\/public\/portadas\/\d{4}-\d{2}\/un-corte-de-luz/);
+  assert.ok(String(luz.alt_imagen).startsWith("Placa con el titular"));
+  const png = Object.values(db.archivos)[0];
+  assert.ok(png && png.subarray(1, 4).toString() === "PNG", "sube un PNG");
   assert.ok(String(luz.cuerpo_html).includes("Con información de"));
   assert.ok(!String(luz.cuerpo_html).includes("subestación dejó sin servicio a cerca de mil usuarios"), "no debe publicar el texto copiado");
 

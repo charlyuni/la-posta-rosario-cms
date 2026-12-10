@@ -4,6 +4,9 @@ import ArticleForm from "../article-form";
 import { updateArticle, deleteArticle } from "../actions";
 import Distribucion from "../distribucion";
 import { Alert } from "@/components/ui";
+import ActionForm from "@/components/action-form";
+import SubmitButton from "@/components/submit-button";
+import { generarPortadaNota } from "../portada-actions";
 
 export default async function EditarArticuloPage({
   params,
@@ -48,6 +51,12 @@ export default async function EditarArticuloPage({
           <Alert kind="ok">Campaña creada. Revisala abajo, en Distribución.</Alert>
         </div>
       )}
+      <ActionForm action={generarPortadaNota.bind(null, id)} className="card mb-6 flex flex-wrap items-center justify-between gap-3 p-4">
+        <p className="text-sm text-muted">
+          {article.imagen_portada ? "¿Sin foto propia? Podés reemplazar la imagen por una placa con el titular." : "Esta nota no tiene imagen. Generá una placa con el titular y la marca del portal."}
+        </p>
+        <SubmitButton label={article.imagen_portada ? "Usar placa con el titular" : "Generar placa de portada"} pendingLabel="Generando…" variant="secondary" />
+      </ActionForm>
       <Distribucion articleId={id} publicada={article.estado === "publicado"} />
       <ArticleForm action={boundUpdate} article={article} categories={categories ?? []} submitLabel="Guardar cambios" />
     </div>
