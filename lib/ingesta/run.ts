@@ -4,6 +4,8 @@ import { descargar, extraerTextoNota, leerFuente, type Novedad } from "./fuentes
 import { agruparPorHecho, jaccard, palabrasClave, proporcionCopiada, slugify } from "./texto";
 import { redactarNota, type FuenteNota, type NotaRedactada } from "./redactar";
 import { crearPortada, type DatosTarjeta } from "./imagen";
+import { buscarFoto, type Foto } from "./foto";
+import { generarIlustracion, CREDITO_ILUSTRACION } from "./ilustracion";
 
 export const UMBRAL_COPIA = 0.12;
 const HORAS_VIGENCIA = 24;
@@ -148,7 +150,12 @@ export async function ejecutarIngesta(opts: { forzar?: boolean; prueba?: boolean
   };
 
   // 3) Redactar y publicar cada hecho (en paralelo)
-  res.notas = await Promise.all(elegidos.map((grupo) => procesarGrupo(grupo, cfg, catPorSlug, marca)));
+  // Fotos usadas en la última semana, para no repetir
+  const semana = new Date(Date.now() - 7 * 86400_000).toISOString();
+  const { data: usadas } = await db.from("articles").select("imagen_portada").gte("creado_en", semana);
+  const fotosUsadas = new Set((usadas ?? []).map((a) => String(a.imagen_portada ?? "")).filter(Boolean));
+
+  res.notas = await Promise.all(elegidos.map((grupo) => procesarGrupo(grupo, cfg, catPorSlug, marca, fotosUsadas)));
 
   res.fin = new Date().toISOString();
   await db.from("editorial_config").update({ ultima_corrida: res.fin, ultimo_resultado: res }).eq("id", 1);
@@ -160,6 +167,7 @@ async function procesarGrupo(
   cfg: { documento: string; revision_obligatoria: string; modelo: string | null; publicar_automatico: boolean },
   catPorSlug: Map<string, { id: string; nombre: string; color: string | null }>,
   marca: Partial<DatosTarjeta>,
+  fotosUsadas: Set<string>,
 ): Promise<ResultadoNota> {
   const db = createAdminClient();
   const ids = grupo.map((i) => i.id);
@@ -215,14 +223,38 @@ async function procesarGrupo(
     const { data: existe } = await db.from("articles").select("id").eq("slug", slug).maybeSingle();
     if (existe) slug = `${slug}-${Date.now().toString(36)}`;
 
-    // Tarjeta de portada con la marca (si falla, la nota sale igual sin imagen)
+    // Placa con el titular (para redes) y foto ilustrativa del banco libre (para el portal)
     const categoria = catPorSlug.get(nota.categoria_slug);
-    let imagen: string | null = null;
+    let placa: string | null = null;
     try {
-      imagen = await crearPortada(slug, { ...marca, titulo: nota.titulo, seccion: categoria?.nombre ?? "Rosario", colorSeccion: categoria?.color });
+      placa = await crearPortada(slug, { ...marca, titulo: nota.titulo, seccion: categoria?.nombre ?? "Rosario", colorSeccion: categoria?.color });
     } catch (err) {
-      console.error("portada", errorMessage(err));
+      console.error("placa", errorMessage(err));
     }
+    // Portada: 1) foto libre que coincida con el tema, 2) ilustración original con IA, 3) la placa
+    const evitarPersonas = nota.sensible || nota.categoria_slug === "policiales";
+    let foto: Foto | null = null;
+    try {
+      foto = await buscarFoto(nota.foto_busqueda, { evitarPersonas, excluir: fotosUsadas });
+      if (foto) fotosUsadas.add(foto.url);
+    } catch (err) {
+      console.error("foto", errorMessage(err));
+    }
+    let ilustracion: string | null = null;
+    if (!foto) {
+      try {
+        ilustracion = await generarIlustracion(slug, nota.ilustracion_escena, { sinPersonas: evitarPersonas, colorAcento: marca.colorAcento });
+      } catch (err) {
+        console.error("ilustracion", errorMessage(err));
+      }
+    }
+    const portada = foto
+      ? { url: foto.url, alt: nota.foto_alt || foto.alt || "Imagen ilustrativa", credito: `${foto.credito} (imagen ilustrativa)` }
+      : ilustracion
+        ? { url: ilustracion, alt: nota.foto_alt || "Ilustración", credito: CREDITO_ILUSTRACION }
+        : placa
+          ? { url: placa, alt: `Placa con el titular: ${nota.titulo}`, credito: null }
+          : { url: null, alt: null, credito: null };
 
     const ahora = new Date().toISOString();
     const { data: art, error } = await db
@@ -233,8 +265,10 @@ async function procesarGrupo(
         bajada: nota.bajada,
         cuerpo_html: cuerpo,
         categoria_id: categoria?.id ?? null,
-        imagen_portada: imagen,
-        alt_imagen: imagen ? `Placa con el titular: ${nota.titulo}` : null,
+        imagen_portada: portada.url,
+        alt_imagen: portada.alt,
+        credito_imagen: portada.credito,
+        imagen_redes: placa,
         barrio: nota.barrio || null,
         autor: "Redacción",
         estado,

@@ -81,14 +81,14 @@ export async function publicarNota(
 
   if (plataformas.includes("instagram")) {
     if (!meta.instagram_user_id) resultados.push({ plataforma: "instagram", ok: false, omitido: "Falta el ID de Instagram en Meta" });
-    else if (!nota.imagen_portada) resultados.push({ plataforma: "instagram", ok: false, omitido: "La nota no tiene imagen" });
+    else if (!(nota.imagen_redes ?? nota.imagen_portada)) resultados.push({ plataforma: "instagram", ok: false, omitido: "La nota no tiene imagen" });
     else if (!meta.publicar_instagram && !opciones.plataformas) resultados.push({ plataforma: "instagram", ok: true, omitido: "desactivado" });
     else {
       const caption = truncar(
         [nota.titulo, nota.bajada, "Nota completa: link en el primer comentario y en la bio.", meta.hashtags].filter(Boolean).join("\n\n"),
         2200
       );
-      await intentar("instagram", () => publishInstagramPhoto(meta.instagram_user_id!, nota.imagen_portada!, caption, `Nota completa 👉 ${url}`));
+      await intentar("instagram", () => publishInstagramPhoto(meta.instagram_user_id!, (nota.imagen_redes ?? nota.imagen_portada)!, caption, `Nota completa 👉 ${url}`));
     }
   }
 

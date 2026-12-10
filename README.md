@@ -88,7 +88,21 @@ npm run dev   # http://localhost:3000
 Puesta en marcha:
 
 - `ANTHROPIC_API_KEY` en Vercel (Secret). Opcional `CLAUDE_MODEL`.
-- Migración `0004_escucha_editorial.sql`.
+- Migraciones `0004_escucha_editorial.sql` y `0005_fotos.sql`.
+
+Imagen de portada de cada nota automática, en este orden:
+
+1. **Foto libre relacionada** de Pexels (`PEXELS_API_KEY`, gratis), con crédito del
+   fotógrafo. La IA propone qué buscar; si la descripción de la foto no coincide con
+   el tema, se descarta. En policiales y temas sensibles se evitan fotos con personas.
+2. **Ilustración original con IA** (`OPENAI_API_KEY`) a partir de una escena que
+   imagina la IA, en estilo propio no fotorrealista, sin texto ni personas
+   reconocibles. Se publica con el crédito "Ilustración generada con IA".
+3. **Placa con el titular** como último recurso.
+
+La placa se genera siempre y se usa para Instagram, Facebook y X (`imagen_redes`).
+Desde la nota en el panel se puede buscar otra foto, generar otra ilustración o
+regenerar la placa.
 - Programar cada 20 minutos (SQL Editor, con la URL del panel y `HOOKS_SECRET`):
 
   ```sql

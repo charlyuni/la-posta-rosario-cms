@@ -16,6 +16,11 @@ export const NotaSchema = z.object({
   sensible: z.boolean().describe("true si toca alguno de los temas de revisión obligatoria"),
   motivo_sensible: z.string().describe("qué tema sensible toca; vacío si no"),
   confirmado: z.boolean().describe("false si las fuentes presentan el hecho como versión, rumor o sin confirmar"),
+  foto_busqueda: z.string().describe("2 a 5 palabras EN INGLÉS para buscar una foto ilustrativa genérica en un banco de imágenes"),
+  foto_alt: z.string().describe("descripción breve en español de la imagen ilustrativa, para el texto alternativo"),
+  ilustracion_escena: z
+    .string()
+    .describe("1 o 2 frases EN INGLÉS describiendo una escena original para ilustrar la nota si no hay foto: lugares y objetos, sin texto ni personas reconocibles"),
 });
 export type NotaRedactada = z.infer<typeof NotaSchema>;
 
@@ -42,7 +47,9 @@ CÓMO TRABAJAR
 5. Si el hecho no está confirmado, decilo explícitamente en la nota y marcá confirmado=false.
 6. Extensión: 3 a 6 párrafos. Sin firma, sin "Fuente:" al final (el portal lo agrega solo).
 7. Marcá sensible=true si la nota toca alguno de estos temas: ${revisionObligatoria}.
-8. Marcá descartar=true si no es una noticia de Rosario o la región, o si es contenido sin valor informativo (publicidad, sorteos, horóscopo, quiniela, notas de servicio de otro medio).`;
+8. Para la foto (foto_busqueda): describí en inglés una escena GENÉRICA que ilustre el tema, no el hecho puntual (ej.: "power lines city night", "city council building", "football stadium crowd", "supermarket shelves prices"). En policiales, tragedias o temas sensibles usá solo objetos o lugares (ej.: "police tape night", "courthouse facade"), nunca personas.
+   Para ilustracion_escena: imaginá una escena PROPIA y simbólica del tema (ej.: "a quiet street corner at dusk with streetlights switched off and a small electrical substation", "an empty courtroom bench with a gavel"). No describas ni copies la foto del medio original, no nombres personas reales, marcas ni logos, y no pidas texto dentro de la imagen. En temas sensibles, solo lugares u objetos.
+9. Marcá descartar=true si no es una noticia de Rosario o la región, o si es contenido sin valor informativo (publicidad, sorteos, horóscopo, quiniela, notas de servicio de otro medio).`;
 }
 
 function mensajeUsuario(fuentes: FuenteNota[]): string {

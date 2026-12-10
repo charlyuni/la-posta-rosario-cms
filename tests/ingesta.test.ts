@@ -27,6 +27,10 @@ function respuestaIA(texto: string) {
   };
 }
 
+const PNG_1x1 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+const pedidosPexels: string[] = [];
+const pedidosImagen: string[] = [];
+
 function nota(extra: Partial<Record<string, unknown>>) {
   return JSON.stringify({
     descartar: false,
@@ -40,6 +44,9 @@ function nota(extra: Partial<Record<string, unknown>>) {
     sensible: false,
     motivo_sensible: "",
     confirmado: true,
+    foto_busqueda: "power lines substation",
+    foto_alt: "Cables de tendido eléctrico",
+    ilustracion_escena: "a quiet street corner at dusk with streetlights off",
     ...extra,
   });
 }
@@ -56,13 +63,32 @@ const server = http.createServer((req, res) => {
       res.end(s);
     };
 
+    if (path === "/pexels/v1/search") {
+      pedidosPexels.push(req.url!);
+      const q = new URL(req.url!, "http://x").searchParams.get("query") ?? "";
+      const foto = (id: number, alt: string) => ({
+        id,
+        url: `https://www.pexels.com/photo/${id}/`,
+        alt,
+        photographer: "Ana Fotógrafa",
+        src: { large2x: `https://images.pexels.com/photos/${id}/large2x.jpg`, original: `https://images.pexels.com/photos/${id}/o.jpg` },
+      });
+      const photos = q.includes("police")
+        ? [foto(2, "A man standing next to police tape"), foto(3, "Sunset over the river")]
+        : [foto(1, "Power lines against a cloudy sky")];
+      return send(JSON.stringify({ photos }), "application/json");
+    }
+    if (path === "/openai/images/generations") {
+      pedidosImagen.push(body);
+      return send(JSON.stringify({ data: [{ b64_json: PNG_1x1 }] }), "application/json");
+    }
     if (path.startsWith("/anthropic/v1/messages")) {
       llamadasIA++;
       pedidosIA.push(body);
       if (body.includes("Quiniela de Santa Fe")) return send(JSON.stringify(respuestaIA(nota({ descartar: true, motivo_descarte: "quiniela" }))), "application/json");
       if (body.includes("menor de edad")) {
         return send(
-          JSON.stringify(respuestaIA(nota({ titulo: "Buscan a un adolescente desaparecido en zona sur", categoria_slug: "policiales", sensible: true, motivo_sensible: "menores" }))),
+          JSON.stringify(respuestaIA(nota({ titulo: "Buscan a un adolescente desaparecido en zona sur", categoria_slug: "policiales", sensible: true, motivo_sensible: "menores", foto_busqueda: "police tape night", ilustracion_escena: "an empty bus stop at night under a single streetlight" }))),
           "application/json",
         );
       }
@@ -127,6 +153,10 @@ async function main() {
   await new Promise<void>((r) => server.listen(PUERTO, "0.0.0.0", r));
   process.env.ANTHROPIC_API_KEY = "test";
   process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${PUERTO}/anthropic`;
+  process.env.PEXELS_API_KEY = "test";
+  process.env.PEXELS_BASE_URL = `http://127.0.0.1:${PUERTO}/pexels`;
+  process.env.OPENAI_API_KEY = "test";
+  process.env.OPENAI_BASE_URL = `http://127.0.0.1:${PUERTO}/openai`;
 
   const f = await import("../lib/ingesta/fuentes");
   const t = await import("../lib/ingesta/texto");
@@ -206,16 +236,32 @@ async function main() {
   assert.equal(luz.fuente_nombre, "Medio Uno y Medio Dos");
   assert.equal(luz.categoria_id, "c-ciudad");
   assert.equal(luz.generado_por_ia, true);
-  assert.match(String(luz.imagen_portada), /^https:\/\/fake\.supabase\.co\/storage\/v1\/object\/public\/portadas\/\d{4}-\d{2}\/un-corte-de-luz/);
-  assert.ok(String(luz.alt_imagen).startsWith("Placa con el titular"));
-  const png = Object.values(db.archivos)[0];
-  assert.ok(png && png.subarray(1, 4).toString() === "PNG", "sube un PNG");
+  // Portada: foto libre que coincide; la placa queda para redes
+  assert.equal(luz.imagen_portada, "https://images.pexels.com/photos/1/large2x.jpg");
+  assert.equal(luz.alt_imagen, "Cables de tendido eléctrico");
+  assert.equal(luz.credito_imagen, "Foto: Ana Fotógrafa / Pexels (imagen ilustrativa)");
+  assert.match(String(luz.imagen_redes), /^https:\/\/fake\.supabase\.co\/storage\/v1\/object\/public\/portadas\/\d{4}-\d{2}\/un-corte-de-luz.*\.png$/);
+  const png = Object.entries(db.archivos).find(([k]) => k.includes("un-corte-de-luz"))?.[1];
+  assert.ok(png && png.subarray(1, 4).toString() === "PNG", "sube la placa PNG");
   assert.ok(String(luz.cuerpo_html).includes("Con información de"));
   assert.ok(!String(luz.cuerpo_html).includes("subestación dejó sin servicio a cerca de mil usuarios"), "no debe publicar el texto copiado");
 
   const menor = arts.find((a) => String(a.titulo).includes("adolescente"))!;
   assert.equal(menor.estado, "revision");
   assert.equal(menor.publicado_en, null);
+  // Policiales: la foto con una persona se descarta, la otra no coincide → ilustración sin personas
+  assert.match(String(menor.imagen_portada), /portadas\/\d{4}-\d{2}\/buscan-a-un-adolescente.*-ilustracion\.png$/);
+  assert.equal(menor.credito_imagen, "Ilustración generada con IA");
+  assert.equal(pedidosImagen.length, 1, "solo se ilustra la nota sin foto");
+  const pedidoImg = JSON.parse(pedidosImagen[0]);
+  assert.match(pedidoImg.prompt, /No human figures/);
+  assert.match(pedidoImg.prompt, /No text/);
+  assert.match(pedidoImg.prompt, /empty bus stop/);
+  assert.equal(pedidoImg.size, "1536x1024");
+  assert.ok(pedidosPexels.every((u) => u.includes("orientation=landscape")));
+  const fotoMod = await import("../lib/ingesta/foto");
+  assert.ok(fotoMod.coincide("power lines", "Power lines against a cloudy sky"));
+  assert.ok(!fotoMod.coincide("police tape night", "Sunset over the river"));
 
   const items = db.tablas.ingest_items as Record<string, unknown>[];
   assert.equal(items.length, 4, "la nota vieja no se registra");

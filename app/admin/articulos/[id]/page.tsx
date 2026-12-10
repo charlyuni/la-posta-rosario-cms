@@ -6,7 +6,7 @@ import Distribucion from "../distribucion";
 import { Alert } from "@/components/ui";
 import ActionForm from "@/components/action-form";
 import SubmitButton from "@/components/submit-button";
-import { generarPortadaNota } from "../portada-actions";
+import { buscarFotoNota, generarIlustracionNota, generarPortadaNota } from "../portada-actions";
 
 export default async function EditarArticuloPage({
   params,
@@ -51,12 +51,30 @@ export default async function EditarArticuloPage({
           <Alert kind="ok">Campaña creada. Revisala abajo, en Distribución.</Alert>
         </div>
       )}
-      <ActionForm action={generarPortadaNota.bind(null, id)} className="card mb-6 flex flex-wrap items-center justify-between gap-3 p-4">
-        <p className="text-sm text-muted">
-          {article.imagen_portada ? "¿Sin foto propia? Podés reemplazar la imagen por una placa con el titular." : "Esta nota no tiene imagen. Generá una placa con el titular y la marca del portal."}
-        </p>
-        <SubmitButton label={article.imagen_portada ? "Usar placa con el titular" : "Generar placa de portada"} pendingLabel="Generando…" variant="secondary" />
-      </ActionForm>
+      <div className="card mb-6 flex flex-col gap-3 p-4">
+        <p className="font-mono text-xs uppercase tracking-wide text-accent2">Imágenes</p>
+        {article.imagen_portada && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={article.imagen_portada} alt={article.alt_imagen ?? ""} className="max-h-48 w-auto self-start rounded" />
+        )}
+        {article.credito_imagen && <p className="font-mono text-xs text-muted">{article.credito_imagen}</p>}
+        <ActionForm action={buscarFotoNota.bind(null, id)} className="flex flex-wrap items-center gap-2">
+          <input name="consulta" placeholder="Foto a buscar (ej.: city bus, stadium night)" className="field w-72" />
+          <SubmitButton label="Buscar foto" pendingLabel="Buscando…" variant="secondary" />
+        </ActionForm>
+        <ActionForm action={generarIlustracionNota.bind(null, id)} className="flex flex-wrap items-center gap-2">
+          <input name="escena" placeholder="Escena para ilustrar (ej.: parada de colectivos de noche)" className="field w-72" />
+          <SubmitButton label="Generar ilustración" pendingLabel="Dibujando… (hasta 1 min)" variant="secondary" />
+        </ActionForm>
+        <ActionForm action={generarPortadaNota.bind(null, id)} className="flex flex-wrap items-center gap-2">
+          <SubmitButton label={article.imagen_redes ? "Regenerar placa para redes" : "Generar placa para redes"} pendingLabel="Generando…" variant="secondary" />
+          {article.imagen_redes && (
+            <a href={article.imagen_redes} target="_blank" rel="noreferrer" className="font-mono text-xs text-accent">
+              ver placa
+            </a>
+          )}
+        </ActionForm>
+      </div>
       <Distribucion articleId={id} publicada={article.estado === "publicado"} />
       <ArticleForm action={boundUpdate} article={article} categories={categories ?? []} submitLabel="Guardar cambios" />
     </div>

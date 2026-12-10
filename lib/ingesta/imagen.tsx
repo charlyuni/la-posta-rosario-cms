@@ -86,18 +86,20 @@ export async function generarTarjeta(d: DatosTarjeta): Promise<Buffer> {
   return Buffer.from(await img.arrayBuffer());
 }
 
-/** Genera la tarjeta, la sube a Supabase Storage (bucket público) y devuelve la URL. */
-export async function crearPortada(slug: string, d: DatosTarjeta): Promise<string> {
+/** Sube una imagen al bucket público "portadas" (lo crea la primera vez) y devuelve la URL. */
+export async function subirImagen(nombre: string, datos: Buffer, contentType: string): Promise<string> {
   const db = createAdminClient();
-  const png = await generarTarjeta(d);
-  const ruta = `${new Date().toISOString().slice(0, 7)}/${slug}.png`;
-
-  let { error } = await db.storage.from(BUCKET).upload(ruta, png, { contentType: "image/png", upsert: true });
+  const ruta = `${new Date().toISOString().slice(0, 7)}/${nombre}`;
+  let { error } = await db.storage.from(BUCKET).upload(ruta, datos, { contentType, upsert: true });
   if (error && /bucket/i.test(error.message)) {
-    // Primera vez: crear el bucket público
     await db.storage.createBucket(BUCKET, { public: true });
-    ({ error } = await db.storage.from(BUCKET).upload(ruta, png, { contentType: "image/png", upsert: true }));
+    ({ error } = await db.storage.from(BUCKET).upload(ruta, datos, { contentType, upsert: true }));
   }
   if (error) throw new Error(`No se pudo guardar la imagen: ${error.message}`);
   return db.storage.from(BUCKET).getPublicUrl(ruta).data.publicUrl;
+}
+
+/** Genera la tarjeta, la sube a Supabase Storage (bucket público) y devuelve la URL. */
+export async function crearPortada(slug: string, d: DatosTarjeta): Promise<string> {
+  return subirImagen(`${slug}.png`, await generarTarjeta(d), "image/png");
 }

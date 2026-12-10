@@ -48,6 +48,8 @@ export interface Article {
   bajada: string | null;
   cuerpo_html: string;
   imagen_portada: string | null;
+  imagen_redes: string | null;
+  credito_imagen: string | null;
   alt_imagen: string | null;
   categoria_id: string | null;
   barrio: string | null;
