@@ -1,7 +1,7 @@
 // Cliente mínimo para la Graph API de Meta (Facebook, Instagram, WhatsApp, Marketing API).
 // Todo pasa por acá para tener un único lugar con versión, token y manejo de errores.
 
-export const GRAPH_VERSION = process.env.META_GRAPH_VERSION || "v26.0";
+export const GRAPH_VERSION = process.env.META_GRAPH_VERSION || "v27.0";
 // META_GRAPH_BASE_URL solo para pruebas locales contra un servidor simulado
 const GRAPH_BASE = `${process.env.META_GRAPH_BASE_URL || "https://graph.facebook.com"}/${GRAPH_VERSION}`;
 

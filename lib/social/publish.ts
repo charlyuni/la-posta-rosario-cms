@@ -4,6 +4,7 @@ import { errorMessage } from "@/lib/meta/graph";
 import { publishPageLink } from "@/lib/meta/facebook";
 import { publishInstagramPhoto } from "@/lib/meta/instagram";
 import { postTweet, twitterCredentials } from "./twitter";
+import { crearPlacaInstagram } from "@/lib/ingesta/imagen";
 import type { Article, PlataformaSocial } from "@/lib/types";
 
 export interface ResultadoPublicacion {
@@ -28,11 +29,11 @@ export async function publicarNota(
 
   const { data: article, error } = await db
     .from("articles")
-    .select("*, categories ( slug, nombre )")
+    .select("*, categories ( slug, nombre, color )")
     .eq("id", articleId)
     .single();
   if (error || !article) throw new Error(`No se encontró la nota: ${error?.message ?? articleId}`);
-  const nota = article as Article & { categories: { slug: string; nombre: string } | null };
+  const nota = article as Article & { categories: { slug: string; nombre: string; color: string | null } | null };
   if (nota.estado !== "publicado") throw new Error("La nota tiene que estar publicada para salir en redes.");
 
   const url = articleUrl(site, nota.categories?.slug, nota.slug);
@@ -81,14 +82,25 @@ export async function publicarNota(
 
   if (plataformas.includes("instagram")) {
     if (!meta.instagram_user_id) resultados.push({ plataforma: "instagram", ok: false, omitido: "Falta el ID de Instagram en Meta" });
-    else if (!(nota.imagen_redes ?? nota.imagen_portada)) resultados.push({ plataforma: "instagram", ok: false, omitido: "La nota no tiene imagen" });
     else if (!meta.publicar_instagram && !opciones.plataformas) resultados.push({ plataforma: "instagram", ok: true, omitido: "desactivado" });
     else {
       const caption = truncar(
         [nota.titulo, nota.bajada, "Nota completa: link en el primer comentario y en la bio.", meta.hashtags].filter(Boolean).join("\n\n"),
         2200
       );
-      await intentar("instagram", () => publishInstagramPhoto(meta.instagram_user_id!, (nota.imagen_redes ?? nota.imagen_portada)!, caption, `Nota completa 👉 ${url}`));
+      await intentar("instagram", async () => {
+        // Placa vertical 4:5 en JPG, hecha en el momento con la marca del portal
+        const imagen = await crearPlacaInstagram(nota.slug, {
+          titulo: nota.titulo,
+          seccion: nota.categories?.nombre ?? "Rosario",
+          colorSeccion: nota.categories?.color,
+          nombrePortal: site.nombre_portal,
+          colorFondo: site.color_tinta,
+          colorTexto: site.color_papel,
+          colorAcento: site.color_acento,
+        });
+        return publishInstagramPhoto(meta.instagram_user_id!, `${imagen}?v=${Date.now().toString(36)}`, caption, `Nota completa 👉 ${url}`);
+      });
     }
   }
 

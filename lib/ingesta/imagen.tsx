@@ -23,15 +23,23 @@ export interface DatosTarjeta {
 
 const fuente = (b64: string) => Buffer.from(b64, "base64");
 
-function tamanoTitulo(titulo: string): number {
+function tamanoTitulo(titulo: string, vertical = false): number {
   const n = titulo.length;
-  if (n <= 50) return 76;
-  if (n <= 75) return 66;
-  if (n <= 100) return 58;
-  return 50;
+  const base = n <= 50 ? 76 : n <= 75 ? 66 : n <= 100 ? 58 : 50;
+  // En la placa vertical de Instagram (1080x1350) hay más alto y menos ancho
+  return vertical ? Math.round(base * 1.3) : base;
 }
 
-export async function generarTarjeta(d: DatosTarjeta): Promise<Buffer> {
+/** Tamaño de la placa: horizontal (portal, Facebook, X) o vertical 4:5 (Instagram). */
+export interface Formato {
+  ancho: number;
+  alto: number;
+}
+export const HORIZONTAL: Formato = { ancho: ANCHO, alto: ALTO };
+export const INSTAGRAM: Formato = { ancho: 1080, alto: 1350 };
+
+export async function generarTarjeta(d: DatosTarjeta, formato: Formato = HORIZONTAL): Promise<Buffer> {
+  const vertical = formato.alto > formato.ancho;
   const fondo = d.colorFondo ?? "#15181A";
   const texto = d.colorTexto ?? "#EEF1EC";
   const acento = d.colorAcento ?? "#C9821E";
@@ -44,7 +52,7 @@ export async function generarTarjeta(d: DatosTarjeta): Promise<Buffer> {
     (
       <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: fondo, fontFamily: "Inter" }}>
         <div style={{ display: "flex", height: 14, background: acento }} />
-        <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flex: 1, padding: "56px 72px 52px" }}>
+        <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flex: 1, padding: vertical ? "80px 72px 72px" : "56px 72px 52px" }}>
           <div style={{ display: "flex" }}>
             <div
               style={{
@@ -61,7 +69,7 @@ export async function generarTarjeta(d: DatosTarjeta): Promise<Buffer> {
               {d.seccion.toUpperCase()}
             </div>
           </div>
-          <div style={{ display: "flex", color: texto, fontSize: tamanoTitulo(d.titulo), fontWeight: 800, lineHeight: 1.12, letterSpacing: -1 }}>
+          <div style={{ display: "flex", color: texto, fontSize: tamanoTitulo(d.titulo, vertical), fontWeight: 800, lineHeight: 1.12, letterSpacing: -1 }}>
             {d.titulo}
           </div>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -75,8 +83,8 @@ export async function generarTarjeta(d: DatosTarjeta): Promise<Buffer> {
       </div>
     ),
     {
-      width: ANCHO,
-      height: ALTO,
+      width: formato.ancho,
+      height: formato.alto,
       fonts: [
         { name: "Inter", data: fuente(INTER_800), weight: 800, style: "normal" },
         { name: "Inter", data: fuente(INTER_500), weight: 500, style: "normal" },
@@ -102,4 +110,15 @@ export async function subirImagen(nombre: string, datos: Buffer, contentType: st
 /** Genera la tarjeta, la sube a Supabase Storage (bucket público) y devuelve la URL. */
 export async function crearPortada(slug: string, d: DatosTarjeta): Promise<string> {
   return subirImagen(`${slug}.png`, await generarTarjeta(d), "image/png");
+}
+
+/**
+ * Placa vertical 4:5 en JPG para Instagram (la API de Instagram solo acepta JPEG).
+ * Devuelve la URL pública.
+ */
+export async function crearPlacaInstagram(slug: string, d: DatosTarjeta): Promise<string> {
+  const sharp = (await import("sharp")).default;
+  const png = await generarTarjeta(d, INSTAGRAM);
+  const jpg = await sharp(png).jpeg({ quality: 90, mozjpeg: true }).toBuffer();
+  return subirImagen(`${slug}-instagram.jpg`, jpg, "image/jpeg");
 }
