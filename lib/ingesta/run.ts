@@ -257,9 +257,7 @@ async function procesarGrupo(
           : { url: null, alt: null, credito: null };
 
     const ahora = new Date().toISOString();
-    const { data: art, error } = await db
-      .from("articles")
-      .insert({
+    const fila: Record<string, unknown> = {
         titulo: nota.titulo,
         slug,
         bajada: nota.bajada,
@@ -278,10 +276,14 @@ async function procesarGrupo(
         generado_por_ia: true,
         meta_title: nota.titulo.slice(0, 95),
         meta_description: nota.meta_description.slice(0, 160),
-      })
-      .select("id")
-      .single();
-    if (error) throw new Error(error.message);
+      };
+    let { data: art, error } = await db.from("articles").insert(fila).select("id").single();
+    if (error && /credito_imagen|imagen_redes/.test(error.message)) {
+      // Falta correr la migración 0005: guardamos la nota igual, sin esas columnas
+      const { credito_imagen: _c, imagen_redes: _r, ...sinNuevas } = fila;
+      ({ data: art, error } = await db.from("articles").insert(sinNuevas).select("id").single());
+    }
+    if (error || !art) throw new Error(error?.message ?? "No se guardó la nota.");
 
     await db.from("ingest_items").update({ estado, motivo: motivos.join("; ") || null, article_id: art.id }).in("id", ids);
     return { titulo: nota.titulo, estado, motivo: motivos.join("; ") || undefined, medios, slug };
