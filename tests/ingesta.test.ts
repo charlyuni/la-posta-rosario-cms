@@ -243,7 +243,10 @@ async function main() {
   assert.match(String(luz.imagen_redes), /^https:\/\/fake\.supabase\.co\/storage\/v1\/object\/public\/portadas\/\d{4}-\d{2}\/un-corte-de-luz.*\.png$/);
   const png = Object.entries(db.archivos).find(([k]) => k.includes("un-corte-de-luz"))?.[1];
   assert.ok(png && png.subarray(1, 4).toString() === "PNG", "sube la placa PNG");
-  assert.ok(String(luz.cuerpo_html).includes("Con información de"));
+  // Por defecto no se cita a los medios (convenios), pero queda el registro interno
+  assert.ok(!String(luz.cuerpo_html).includes("Con información de"));
+  assert.equal(luz.mostrar_fuente, false);
+  assert.ok(pedidosIA.every((p) => p.includes("NO menciones a los medios fuente")));
   assert.ok(!String(luz.cuerpo_html).includes("subestación dejó sin servicio a cerca de mil usuarios"), "no debe publicar el texto copiado");
 
   const menor = arts.find((a) => String(a.titulo).includes("adolescente"))!;

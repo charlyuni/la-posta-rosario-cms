@@ -79,6 +79,19 @@ export default async function EditorialPage() {
             <SubmitButton label={cfg.publicar_automatico ? "Pasar a revisión" : "Publicar solo"} variant="secondary" />
           </form>
         </div>
+        <div className="card flex items-center justify-between gap-4 p-5 md:col-span-2">
+          <div>
+            <p className="font-medium text-ink">Citar a los medios de origen</p>
+            <p className="text-sm text-muted">
+              {cfg.citar_fuentes
+                ? "Sí: la nota menciona a los medios y suma \"Con información de…\" al final."
+                : "No: la nota sale como propia. El medio de origen queda registrado solo en el panel, para la redacción."}
+            </p>
+          </div>
+          <form action={cambiarInterruptor.bind(null, "citar_fuentes", !cfg.citar_fuentes)}>
+            <SubmitButton label={cfg.citar_fuentes ? "Dejar de citar" : "Citar medios"} variant="secondary" />
+          </form>
+        </div>
       </div>
 
       <Section title="Probar ahora">

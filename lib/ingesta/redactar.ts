@@ -31,7 +31,7 @@ export interface FuenteNota {
   texto: string;
 }
 
-function sistema(documento: string, revisionObligatoria: string): string {
+function sistema(documento: string, revisionObligatoria: string, citarFuentes: boolean): string {
   return `Sos periodista de "La Posta Rosario", un medio digital de Rosario, Argentina. Escribís notas propias a partir de lo que publicaron otros medios.
 
 LÍNEA EDITORIAL DEL MEDIO (respetala en el enfoque, en qué destacás y en el tono):
@@ -42,7 +42,11 @@ ${documento}
 CÓMO TRABAJAR
 1. Leé el material de los medios fuente. Puede haber uno o varios medios contando el mismo hecho.
 2. Escribí una nota NUEVA con estructura y palabras propias. Está prohibido copiar oraciones o tramos del original: reformulá todo. Solo podés reproducir entre comillas una cita textual de una persona si el medio fuente la publica como cita, y siempre atribuida.
-3. Atribuí la información a cada medio fuente por su nombre en el cuerpo ("según informó Rosario3", "de acuerdo con La Capital").
+${
+  citarFuentes
+    ? '3. Atribuí la información a cada medio fuente por su nombre en el cuerpo ("según informó Rosario3", "de acuerdo con La Capital").'
+    : '3. NO menciones a los medios fuente ni digas "según informó", "de acuerdo con" un medio o "trascendió en medios locales": la nota sale como información propia de La Posta Rosario. Sí atribuí los datos a las personas, organismos o instituciones que los dieron ("según la EPE", "informó la Municipalidad", "dijo el fiscal").'
+}
 4. La línea editorial guía el enfoque y lo que destacás, pero NUNCA inventes ni deformes datos, cifras, nombres, fechas o declaraciones. Si un dato no está en las fuentes, no lo pongas.
 5. Si el hecho no está confirmado, decilo explícitamente en la nota y marcá confirmado=false.
 6. Extensión: 3 a 6 párrafos. Sin firma, sin "Fuente:" al final (el portal lo agrega solo).
@@ -81,6 +85,7 @@ export async function redactarNota(opts: {
   revisionObligatoria: string;
   modelo?: string | null;
   advertencia?: string;
+  citarFuentes?: boolean;
 }): Promise<NotaRedactada> {
   const modelo = opts.modelo || process.env.CLAUDE_MODEL || MODELO_POR_DEFECTO;
   const contenido = mensajeUsuario(opts.fuentes) + (opts.advertencia ? `\n\nIMPORTANTE: ${opts.advertencia}` : "");
@@ -92,7 +97,7 @@ export async function redactarNota(opts: {
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
     output_config: { effort: "medium", format: betaZodOutputFormat(NotaSchema) },
-    system: [{ type: "text", text: sistema(opts.documento, opts.revisionObligatoria), cache_control: { type: "ephemeral" } }],
+    system: [{ type: "text", text: sistema(opts.documento, opts.revisionObligatoria, opts.citarFuentes ?? false), cache_control: { type: "ephemeral" } }],
     messages: [{ role: "user", content: contenido }],
   });
 

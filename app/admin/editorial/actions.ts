@@ -30,7 +30,7 @@ export async function guardarEditorial(_: ActionState, fd: FormData): Promise<Ac
   });
 }
 
-export async function cambiarInterruptor(campo: "ingesta_activa" | "publicar_automatico", valor: boolean): Promise<void> {
+export async function cambiarInterruptor(campo: "ingesta_activa" | "publicar_automatico" | "citar_fuentes", valor: boolean): Promise<void> {
   await requireEditor();
   const supabase = await createClient();
   await supabase.from("editorial_config").update({ [campo]: valor }).eq("id", 1);

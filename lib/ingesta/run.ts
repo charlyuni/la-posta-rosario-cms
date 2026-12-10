@@ -164,7 +164,7 @@ export async function ejecutarIngesta(opts: { forzar?: boolean; prueba?: boolean
 
 async function procesarGrupo(
   grupo: ItemNuevo[],
-  cfg: { documento: string; revision_obligatoria: string; modelo: string | null; publicar_automatico: boolean },
+  cfg: { documento: string; revision_obligatoria: string; modelo: string | null; publicar_automatico: boolean; citar_fuentes?: boolean | null },
   catPorSlug: Map<string, { id: string; nombre: string; color: string | null }>,
   marca: Partial<DatosTarjeta>,
   fotosUsadas: Set<string>,
@@ -172,6 +172,7 @@ async function procesarGrupo(
   const db = createAdminClient();
   const ids = grupo.map((i) => i.id);
   const medios = [...new Set(grupo.map((i) => i.medio))];
+  const citar = cfg.citar_fuentes === true;
   try {
     // Texto completo de cada nota fuente (máximo 3 por hecho)
     const fuentes: FuenteNota[] = await Promise.all(
@@ -187,7 +188,7 @@ async function procesarGrupo(
     );
     const original = fuentes.map((f) => `${f.titulo} ${f.texto}`).join(" ");
 
-    let nota: NotaRedactada = await redactarNota({ fuentes, documento: cfg.documento, revisionObligatoria: cfg.revision_obligatoria, modelo: cfg.modelo });
+    let nota: NotaRedactada = await redactarNota({ fuentes, documento: cfg.documento, revisionObligatoria: cfg.revision_obligatoria, modelo: cfg.modelo, citarFuentes: citar });
     let copia = proporcionCopiada(textoPlano(nota.cuerpo_html), original);
     if (!nota.descartar && copia > UMBRAL_COPIA) {
       nota = await redactarNota({
@@ -195,6 +196,7 @@ async function procesarGrupo(
         documento: cfg.documento,
         revisionObligatoria: cfg.revision_obligatoria,
         modelo: cfg.modelo,
+        citarFuentes: citar,
         advertencia: "Tu versión anterior repetía frases textuales del original. Reescribí con palabras completamente propias.",
       });
       copia = proporcionCopiada(textoPlano(nota.cuerpo_html), original);
@@ -216,7 +218,8 @@ async function procesarGrupo(
     const creditos = grupo
       .filter((it, i, arr) => arr.findIndex((x) => x.medio === it.medio) === i)
       .map((it) => `<a href="${escapar(it.url)}" rel="nofollow noopener" target="_blank">${escapar(it.medio)}</a>`);
-    const cuerpo = `${nota.cuerpo_html}\n<p><em>Con información de ${listaMedios(creditos)}.</em></p>`;
+    // Con convenios con los medios no se cita el origen en la nota publicada
+    const cuerpo = citar ? `${nota.cuerpo_html}\n<p><em>Con información de ${listaMedios(creditos)}.</em></p>` : nota.cuerpo_html;
 
     // Slug único
     let slug = slugify(nota.titulo);
@@ -267,6 +270,7 @@ async function procesarGrupo(
         alt_imagen: portada.alt,
         credito_imagen: portada.credito,
         imagen_redes: placa,
+        mostrar_fuente: citar,
         barrio: nota.barrio || null,
         autor: "Redacción",
         estado,
@@ -278,9 +282,9 @@ async function procesarGrupo(
         meta_description: nota.meta_description.slice(0, 160),
       };
     let { data: art, error } = await db.from("articles").insert(fila).select("id").single();
-    if (error && /credito_imagen|imagen_redes/.test(error.message)) {
-      // Falta correr la migración 0005: guardamos la nota igual, sin esas columnas
-      const { credito_imagen: _c, imagen_redes: _r, ...sinNuevas } = fila;
+    if (error && /credito_imagen|imagen_redes|mostrar_fuente/.test(error.message)) {
+      // Faltan migraciones 0005/0006: guardamos la nota igual, sin esas columnas
+      const { credito_imagen: _c, imagen_redes: _r, mostrar_fuente: _m, ...sinNuevas } = fila;
       ({ data: art, error } = await db.from("articles").insert(sinNuevas).select("id").single());
     }
     if (error || !art) throw new Error(error?.message ?? "No se guardó la nota.");

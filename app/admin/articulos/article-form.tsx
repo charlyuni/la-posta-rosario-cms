@@ -110,7 +110,8 @@ export default function ArticleForm({
 
       {article?.fuente_nombre && (
         <p className="rounded-lg border border-accent2/30 bg-accent2/5 p-3 font-mono text-xs text-ink">
-          Generado a partir de: {article.fuente_nombre}
+          {article.mostrar_fuente === false ? "Fuente (uso interno, no se muestra en el portal): " : "Generado a partir de: "}
+          {article.fuente_nombre}
           {article.fuente_original_url && (
             <>
               {" — "}
