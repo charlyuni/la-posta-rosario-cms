@@ -2,8 +2,16 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import ArticleForm from "../article-form";
 import { updateArticle, deleteArticle } from "../actions";
+import Distribucion from "../distribucion";
+import { Alert } from "@/components/ui";
 
-export default async function EditarArticuloPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function EditarArticuloPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: { promocion?: string };
+}) {
   const { id } = await params;
   const supabase = await createClient();
 
@@ -35,6 +43,12 @@ export default async function EditarArticuloPage({ params }: { params: Promise<{
           No se pudieron cargar las categorías: {error.code} - {error.message}
         </p>
       )}
+      {searchParams.promocion === "ok" && (
+        <div className="mb-4">
+          <Alert kind="ok">Campaña creada. Revisala abajo, en Distribución.</Alert>
+        </div>
+      )}
+      <Distribucion articleId={id} publicada={article.estado === "publicado"} />
       <ArticleForm action={boundUpdate} article={article} categories={categories ?? []} submitLabel="Guardar cambios" />
     </div>
   );

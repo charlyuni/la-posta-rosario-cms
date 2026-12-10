@@ -148,6 +148,24 @@ export default function ConfigForm({ config }: { config: SiteConfig }) {
         </Field>
       </Section>
 
+      <Section title="Datos legales del medio (opcionales)">
+        <p className="text-xs text-muted">
+          Se muestran en la página “Quiénes somos” del portal solo si los completás. Meta los cruza con la verificación del negocio.
+        </p>
+        <Field label="Razón social o titular">
+          <input name="razon_social" defaultValue={config.razon_social ?? ""} className="field" />
+        </Field>
+        <Field label="CUIT">
+          <input name="cuit" defaultValue={config.cuit ?? ""} placeholder="20-12345678-9" className="field" />
+        </Field>
+        <Field label="Director/a responsable">
+          <input name="director_responsable" defaultValue={config.director_responsable ?? ""} className="field" />
+        </Field>
+        <Field label="Registro de propiedad intelectual (DNDA)">
+          <input name="registro_dnda" defaultValue={config.registro_dnda ?? ""} placeholder="En trámite" className="field" />
+        </Field>
+      </Section>
+
       <Section title="Redes sociales">
         <Field label="X / Twitter (usuario)">
           <input
@@ -177,7 +195,7 @@ export default function ConfigForm({ config }: { config: SiteConfig }) {
         />
         <Toggle
           name="auto_publicar_redes"
-          label="Publicar automáticamente en X/Instagram"
+          label="Publicar automáticamente en Facebook, Instagram y X"
           hint="Al pasar una nota a estado publicado"
           defaultChecked={config.auto_publicar_redes}
         />
