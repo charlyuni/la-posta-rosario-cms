@@ -70,3 +70,29 @@ export function IconExternal({ className }: IconProps) {
     </svg>
   );
 }
+
+export function IconChat({ className }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5Z" />
+    </svg>
+  );
+}
+
+export function IconMegaphone({ className }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M3 10v4a1 1 0 0 0 1 1h3l6 4V5L7 9H4a1 1 0 0 0-1 1Z" />
+      <path d="M17 8.5a5 5 0 0 1 0 7" />
+    </svg>
+  );
+}
+
+export function IconLink({ className }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" />
+      <path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" />
+    </svg>
+  );
+}

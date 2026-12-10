@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { signOut } from "./actions";
-import { IconGrid, IconFile, IconRss, IconGear, IconLogout, IconExternal } from "@/components/icons";
+import { IconGrid, IconFile, IconRss, IconGear, IconLogout, IconExternal, IconChat, IconMegaphone, IconLink } from "@/components/icons";
 import SiteName from "@/components/site-name";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +9,10 @@ export const dynamic = "force-dynamic";
 const NAV = [
   { href: "/admin", label: "Panel", icon: IconGrid },
   { href: "/admin/articulos", label: "Notas", icon: IconFile },
+  { href: "/admin/whatsapp", label: "WhatsApp", icon: IconChat },
+  { href: "/admin/pauta", label: "Pauta", icon: IconMegaphone },
   { href: "/admin/fuentes", label: "Fuentes", icon: IconRss },
+  { href: "/admin/meta", label: "Conexión Meta", icon: IconLink },
   { href: "/admin/config", label: "Configuración", icon: IconGear },
 ];
 
@@ -78,7 +81,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       </aside>
 
       <main className="flex-1 overflow-y-auto px-8 py-8">
-        <div className="mx-auto max-w-4xl">{children}</div>
+        <div className="mx-auto max-w-5xl">{children}</div>
       </main>
     </div>
   );

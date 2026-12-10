@@ -38,6 +38,10 @@ export async function saveConfig(_prevState: { ok?: boolean; error?: string } | 
     auto_publicar_ingesta: formData.get("auto_publicar_ingesta") === "on",
     auto_publicar_redes: formData.get("auto_publicar_redes") === "on",
     redes_json,
+    razon_social: String(formData.get("razon_social") ?? "") || null,
+    cuit: String(formData.get("cuit") ?? "") || null,
+    director_responsable: String(formData.get("director_responsable") ?? "") || null,
+    registro_dnda: String(formData.get("registro_dnda") ?? "") || null,
   };
 
   const ratio = contrastRatio(update.color_tinta!, update.color_papel!);
